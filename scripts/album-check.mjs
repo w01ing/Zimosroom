@@ -52,7 +52,7 @@ async function inspect(name, viewport) {
       duration: document.querySelector('#track-duration').textContent,
       audioResource: performance.getEntriesByType('resource')
         .map((entry) => entry.name)
-        .find((name) => name.includes('/assets/audio/')) ?? null,
+        .find((name) => name.includes('/assets/albums/') && name.includes('/tracks/')) ?? null,
       playing: player.classList.contains('is-playing'),
       progress: Number(document.querySelector('#track-progress').value),
       transparentOverlay: playerStyle.backgroundColor === 'rgba(0, 0, 0, 0)',

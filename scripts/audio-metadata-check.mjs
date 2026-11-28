@@ -7,12 +7,19 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 await page.goto(process.env.VISUAL_URL ?? 'http://127.0.0.1:5173', { waitUntil: 'networkidle' });
 
-const files = Array.from({ length: 13 }, (_, index) => `${String(index + 1).padStart(2, '0')}.mp3`);
+const catalog = JSON.parse(await page.locator('body').evaluate(async () => (
+  fetch('/assets/albums/catalog.json').then((response) => response.text())
+)));
+const files = catalog.albums.flatMap((album) => album.tracks.map((track) => ({
+  album: album.id,
+  title: track.title,
+  url: `/assets/albums/${album.id}/${track.file.split('/').map(encodeURIComponent).join('/')}`,
+})));
 const metadata = await page.evaluate(async (audioFiles) => Promise.all(audioFiles.map((file) => new Promise((resolve, reject) => {
-  const audio = new Audio(`/assets/audio/${file}`);
+  const audio = new Audio(file.url);
   audio.preload = 'metadata';
-  audio.addEventListener('loadedmetadata', () => resolve({ file, duration: audio.duration }), { once: true });
-  audio.addEventListener('error', () => reject(new Error(`无法读取 ${file}`)), { once: true });
+  audio.addEventListener('loadedmetadata', () => resolve({ ...file, duration: audio.duration }), { once: true });
+  audio.addEventListener('error', () => reject(new Error(`无法读取 ${file.url}`)), { once: true });
   audio.load();
 }))), files);
 

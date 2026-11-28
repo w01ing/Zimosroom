@@ -1,0 +1,165 @@
+{
+  "showPlaceholders": false,
+  "albums": [
+    {
+      "id": "album-001",
+      "title": "如何形容我们的以后",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "如何形容我们的以后（intro）", "file": "tracks/01 - 如何形容我们的以后（intro）.mp3" },
+        { "number": 2, "title": "我想，那不能算作是爱情", "file": "tracks/02 - 我想，那不能算作是爱情.mp3" },
+        { "number": 3, "title": "在左心房爱你的第一百次", "file": "tracks/03 - 在左心房爱你的第一百次.mp3" },
+        { "number": 4, "title": "消逝在八月盛夏", "file": "tracks/04 - 消逝在八月盛夏.mp3" },
+        { "number": 5, "title": "蝴蝶效应（skit）", "file": "tracks/05 - 蝴蝶效应（skit）.mp3" },
+        { "number": 6, "title": "奈若何！（霸王别姬）", "file": "tracks/06 - 奈若何！（霸王别姬）.mp3" },
+        { "number": 7, "title": "要怎样才能把你忘记", "file": "tracks/07 - 要怎样才能把你忘记.mp3" },
+        { "number": 8, "title": "桂花落", "file": "tracks/08 - 桂花落.mp3" },
+        { "number": 9, "title": "恁说，我们回不到从前了！（skit）", "file": "tracks/09 - 恁说，我们回不到从前了！（skit）.mp3" },
+        { "number": 10, "title": "25 号底片", "file": "tracks/10 - 25 号底片.mp3" },
+        { "number": 11, "title": "枫", "file": "tracks/11 - 枫.mp3" },
+        { "number": 12, "title": "无以言表的日子里", "file": "tracks/12 - 无以言表的日子里.mp3" },
+        { "number": 13, "title": "忘记你，忘记谁（outro）", "file": "tracks/13 - 忘记你，忘记谁（outro）.mp3" }
+      ]
+    },
+    {
+      "id": "album-002",
+      "title": "锁",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "锁", "file": "tracks/01 - 锁.mp3" }
+      ]
+    },
+    {
+      "id": "album-003",
+      "title": "初遇街口",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "初遇街口", "file": "tracks/01 - 初遇街口.mp3" }
+      ]
+    },
+    {
+      "id": "album-004",
+      "title": "他不懂",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "他不懂", "file": "tracks/01 - 他不懂.mp3" }
+      ]
+    },
+    {
+      "id": "album-005",
+      "title": "Better go",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "Better go", "file": "tracks/01 - Better go.mp3" }
+      ]
+    },
+    {
+      "id": "album-006",
+      "title": "宇宙终结 我们分开",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "宇宙终结 我们分开", "file": "tracks/01 - 宇宙终结 我们分开.mp3" }
+      ]
+    },
+    {
+      "id": "album-007",
+      "title": "海龟日记",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "海龟日记", "file": "tracks/01 - 海龟日记.mp3" }
+      ]
+    },
+    {
+      "id": "album-008",
+      "title": "Never gonna stop",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "K77", "file": "tracks/01 - K77.mp3" },
+        { "number": 2, "title": "Nasty", "file": "tracks/02 - Nasty.mp3" },
+        { "number": 3, "title": "我觉得我变成了一位帅气的说唱歌手", "file": "tracks/03 - 我觉得我变成了一位帅气的说唱歌手.mp3" }
+      ]
+    },
+    {
+      "id": "album-009",
+      "title": "我！",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "我！", "file": "tracks/01 - 我！.mp3" }
+      ]
+    },
+    {
+      "id": "album-010",
+      "title": "我一直在",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "我一直在", "file": "tracks/01 - 我一直在.mp3" }
+      ]
+    },
+    {
+      "id": "album-011",
+      "title": "喜欢方大同",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "喜欢方大同", "file": "tracks/01 - 喜欢方大同.mp3" }
+      ]
+    },
+    {
+      "id": "album-012",
+      "title": "falling in luv",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "falling in luv", "file": "tracks/01 - falling in luv.mp3" }
+      ]
+    },
+    {
+      "id": "album-013",
+      "title": "wish you never",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "wish you never", "file": "tracks/01 - wish you never.mp3" }
+      ]
+    },
+    {
+      "id": "album-014",
+      "title": "Zimooo",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "无糖的夏天", "file": "tracks/01 - 无糖的夏天.mp3" },
+        { "number": 2, "title": "丹尼", "file": "tracks/02 - 丹尼.mp3" },
+        { "number": 3, "title": "飞行日志", "file": "tracks/03 - 飞行日志.mp3" }
+      ]
+    },
+    {
+      "id": "album-015",
+      "title": "sth.",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "sth.", "file": "tracks/01 - sth..mp3" }
+      ]
+    },
+    {
+      "id": "album-016",
+      "title": "illuminated",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "illuminated", "file": "tracks/01 - illuminated.mp3" }
+      ]
+    },
+    {
+      "id": "album-017",
+      "title": "趁着夏天一起去看海吧",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "趁着夏天一起去看海吧", "file": "tracks/01 - 趁着夏天一起去看海吧.mp3" }
+      ]
+    },
+    {
+      "id": "album-018",
+      "title": "问-《东大高武学院》动画片头曲",
+      "cover": "cover.jpg",
+      "tracks": [
+        { "number": 1, "title": "问-《东大高武学院》动画片头曲", "file": "tracks/01 - 问-《东大高武学院》动画片头曲.mp3" }
+      ]
+    }
+  ]
+}

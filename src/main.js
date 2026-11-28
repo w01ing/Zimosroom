@@ -1,7 +1,20 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import {
+  ALBUM_COVER_FALLBACK_URL,
+  getAlbumShelfLayout,
+  normalizeAlbumCatalog,
+} from './albums.js';
 import './styles.css';
+
+const albumCatalogResponse = await fetch('/assets/albums/catalog.json');
+if (!albumCatalogResponse.ok) {
+  throw new Error(`无法加载专辑清单（${albumCatalogResponse.status}）`);
+}
+const albumCatalog = normalizeAlbumCatalog(await albumCatalogResponse.json());
+const albums = albumCatalog.albums;
+if (!albums.length) throw new Error('专辑清单中没有可用专辑。');
 
 const sceneHost = document.querySelector('#scene');
 const loading = document.querySelector('#loading');
@@ -22,6 +35,7 @@ const togglePlaybackButton = document.querySelector('#toggle-playback');
 const previousTrackButton = document.querySelector('#previous-track');
 const nextTrackButton = document.querySelector('#next-track');
 const trackCarousel = document.querySelector('#track-carousel');
+const currentAlbumTitle = document.querySelector('#current-album-title');
 const videoPlayer = document.querySelector('#video-player');
 const closeVideoPlayerButton = document.querySelector('#close-video-player');
 const currentVideoNumber = document.querySelector('#current-video-number');
@@ -35,58 +49,6 @@ const previousVideoButton = document.querySelector('#previous-video');
 const nextVideoButton = document.querySelector('#next-video');
 const videoCarousel = document.querySelector('#video-carousel');
 
-const ALBUM_COVER_URL = `/assets/album-cover.jpg?v=${Date.now()}`;
-const ALBUM_COVER_FALLBACK_URL = '/assets/album-cover-placeholder.svg';
-const albumTrackTitles = [
-  '如何形容我们的以后（intro）',
-  '我想，那不能算作是爱情',
-  '在左心房爱你的第一百次',
-  '消逝在八月盛夏',
-  '蝴蝶效应（skit）',
-  '奈若何！（霸王别姬）',
-  '要怎样才能把你忘记',
-  '桂花落',
-  '恁说，我们回不到从前了！（skit）',
-  '25 号底片',
-  '枫',
-  '无以言表的日子里',
-  '忘记你，忘记谁（outro）',
-];
-const albumAudioFiles = {
-  1: '/assets/audio/01.mp3',
-  2: '/assets/audio/02.mp3',
-  3: '/assets/audio/03.mp3',
-  4: '/assets/audio/04.mp3',
-  5: '/assets/audio/05.mp3',
-  6: '/assets/audio/06.mp3',
-  7: '/assets/audio/07.mp3',
-  8: '/assets/audio/08.mp3',
-  9: '/assets/audio/09.mp3',
-  10: '/assets/audio/10.mp3',
-  11: '/assets/audio/11.mp3',
-  12: '/assets/audio/12.mp3',
-  13: '/assets/audio/13.mp3',
-};
-const albumAudioDurations = {
-  1: 75.454558,
-  2: 186,
-  3: 187.487506,
-  4: 156.937506,
-  5: 65.5,
-  6: 172.687506,
-  7: 202.5,
-  8: 154.562494,
-  9: 150,
-  10: 188,
-  11: 79.090907,
-  12: 231.855941,
-  13: 70.874989,
-};
-const albumTracks = albumTrackTitles.map((title, index) => ({
-  title,
-  duration: albumAudioDurations[index + 1] ?? 208 + ((index * 17) % 83),
-  audio: albumAudioFiles[index + 1] ?? null,
-}));
 const albumAudio = new Audio();
 albumAudio.preload = 'metadata';
 const roomVideos = [
@@ -140,13 +102,17 @@ let pointerDown = null;
 let dragState = null;
 let cameraMotion = null;
 let curtainMotion = null;
-let albumSleeve = null;
+const albumSleeves = [];
+let activeAlbum = albums[0];
+let activeAlbumSleeve = null;
+let albumTracks = activeAlbum.tracks;
 let albumMotion = null;
 let albumPlayerOpen = false;
 let selectedTrackIndex = 0;
 let playbackActive = false;
 let simulatedPlaybackTime = 0;
 let lastPlaybackFrame = 0;
+let suppressTrackCardClick = false;
 let videoPlayerOpen = false;
 let selectedVideoIndex = 0;
 let videoPlaybackActive = false;
@@ -290,7 +256,9 @@ function buildDesk() {
   rightSpeaker.position.set(2.08, 2.31, -0.14);
   speakerSystem.add(rightSpeaker);
 
-  let speakersEnabled = true;
+  let speakersEnabled = false;
+  leftSpeaker.userData.setLightEnabled(false);
+  rightSpeaker.userData.setLightEnabled(false);
   speakerSystem.userData.onActivate = () => {
     speakersEnabled = !speakersEnabled;
     leftSpeaker.userData.setLightEnabled(speakersEnabled);
@@ -300,27 +268,27 @@ function buildDesk() {
   };
   desk.add(registerInteractive(speakerSystem, {
     kicker: 'DESK LIGHT / 01',
-    title: '音响白色面板 · 已开启',
+    title: '音响白色面板 · 已关闭',
     copy: '两只黑色音响的白色面板同步发出柔和暖白光。',
-    meta: 'SPEAKER LIGHT / ON',
+    meta: 'SPEAKER LIGHT / OFF',
   }, new THREE.Vector3(3.4, 2.0, 4.2)));
 
   const diffuser = buildDiffuser();
   diffuser.position.set(-1.28, 2.32, 0.2);
   desk.add(registerInteractive(diffuser, {
     kicker: 'DESK OBJECT / 02',
-    title: '桌面香薰',
+    title: '桌面香薰 · 已关闭',
     copy: '小巧的橙色香薰放在电脑左侧，为深色桌面增加一处温暖的颜色。',
-    meta: 'AROMA DIFFUSER / AMBER',
+    meta: 'AROMA DIFFUSER / OFF',
   }, new THREE.Vector3(2.2, 1.4, 3.2)));
 
   const lamp = buildAmbientLamp();
   lamp.position.set(1.03, 2.3, -0.02);
   desk.add(registerInteractive(lamp, {
     kicker: 'DESK OBJECT / 03',
-    title: '暖光氛围灯',
+    title: '长条氛围灯 · 已关闭',
     copy: '细长的暖黄色氛围灯与参考照片一致，柔和地照亮电脑和音响。',
-    meta: 'AMBIENT LIGHT / WARM GOLD',
+    meta: 'AMBIENT LIGHT / OFF',
   }, new THREE.Vector3(2.4, 1.7, 3.4)));
 
   scene.add(desk);
@@ -531,13 +499,18 @@ function buildDiffuser() {
   diffuserGlow.position.set(0, 0.3, 0.32);
   group.add(diffuserGlow);
 
-  let enabled = true;
-  group.userData.onActivate = () => {
-    enabled = !enabled;
+  const applyEnabled = (enabled) => {
     amberGlass.color.setHex(enabled ? 0xd77834 : 0x5d3328);
     amberGlass.emissive.setHex(enabled ? 0x8b2d10 : 0x000000);
     amberGlass.emissiveIntensity = enabled ? 0.7 : 0;
     diffuserGlow.intensity = enabled ? 1.8 : 0;
+  };
+
+  let enabled = false;
+  applyEnabled(enabled);
+  group.userData.onActivate = () => {
+    enabled = !enabled;
+    applyEnabled(enabled);
     group.userData.info.title = `桌面香薰 · ${enabled ? '已开启' : '已关闭'}`;
     group.userData.info.meta = `AROMA DIFFUSER / ${enabled ? 'ON' : 'OFF'}`;
   };
@@ -595,6 +568,7 @@ function buildAmbientLamp() {
   const modes = ['white', 'warm', 'off'];
   const modeNames = { white: '白光', warm: '暖光', off: '已关闭' };
   let nextModeIndex = 0;
+  applyMode('off');
   group.userData.onActivate = () => {
     const mode = modes[nextModeIndex];
     nextModeIndex = (nextModeIndex + 1) % modes.length;
@@ -709,31 +683,20 @@ function buildCabinet() {
     meta: 'MUSIC ARCHIVE / TOP SHELF',
   }, new THREE.Vector3(2.8, 1.9, 3.8)));
 
-  const mediaCollection = buildMediaCollection();
-  mediaCollection.position.set(0, 1.72, 0.04);
-  const mediaCollectionRoot = registerInteractive(mediaCollection, {
-    kicker: 'SHELF OBJECT / 02',
-    title: '唱片与磁带收藏',
-    copy: '柜子第二层摆满竖放的彩色唱片封套与磁带盒，尺寸和倾斜角度略有差异。',
-    meta: 'VINYL + CASSETTE / SECOND SHELF',
-  }, new THREE.Vector3(2.7, 1.8, 3.6));
-  cabinet.add(mediaCollectionRoot);
+  if (albumCatalog.showPlaceholders) {
+    const mediaCollection = buildMediaCollection();
+    mediaCollection.position.set(0, 1.72, -0.12);
+    const mediaCollectionRoot = registerInteractive(mediaCollection, {
+      kicker: 'SHELF OBJECT / 02',
+      title: '唱片与磁带收藏',
+      copy: '素材补充期间保留的彩色唱片与磁带占位陈列。',
+      meta: 'PLACEHOLDERS / SECOND SHELF',
+    }, new THREE.Vector3(2.7, 1.8, 3.6));
+    cabinet.add(mediaCollectionRoot);
+  }
 
-  albumSleeve = buildAlbumSleeve();
-  albumSleeve.position.set(0.72, 2.2, 0.55);
-  albumSleeve.scale.set(0.14, 1, 1);
-  albumSleeve.userData.homePosition = albumSleeve.position.clone();
-  albumSleeve.userData.homeQuaternion = albumSleeve.quaternion.clone();
-  albumSleeve.userData.homeScale = albumSleeve.scale.clone();
-  albumSleeve.userData.interactionEnabled = true;
-  const albumSleeveRoot = registerInteractive(albumSleeve, {
-    kicker: 'ALBUM / 01',
-    title: '如何形容我们的以后',
-    copy: '点击专辑可先查看封面，再将它放到白色唱片机上播放。',
-    meta: '13 TRACKS / SECOND SHELF',
-  }, new THREE.Vector3(2.4, 1.6, 3.2));
-  albumSleeveRoot.userData.onActivate = startAlbumExperience;
-  cabinet.add(albumSleeveRoot);
+  buildAlbumCollection(cabinet);
+  cabinet.add(box([2.02, 0.06, 0.07], mats.graphite, [0, 1.72, 0.63]));
 
   cabinet.add(box([0.55, 0.64, 0.72], mats.graphite, [-0.48, 0.52, 0.04]));
   cabinet.add(box([0.7, 0.83, 0.78], material(0x202320, 0.78), [0.38, 0.62, 0.02]));
@@ -741,13 +704,40 @@ function buildCabinet() {
   scene.add(cabinet);
 }
 
-function buildAlbumSleeve() {
+function buildAlbumCollection(cabinet) {
+  const layout = getAlbumShelfLayout(albums.length);
+  albums.forEach((album, index) => {
+    const placement = layout[index];
+    const sleeve = buildAlbumSleeve(album);
+    sleeve.position.set(placement.x, placement.y, placement.z);
+    sleeve.rotation.y = placement.rotationY;
+    sleeve.rotation.z = placement.rotationZ;
+    sleeve.scale.setScalar(placement.scale);
+    sleeve.userData.homePosition = sleeve.position.clone();
+    sleeve.userData.homeQuaternion = sleeve.quaternion.clone();
+    sleeve.userData.homeScale = sleeve.scale.clone();
+    sleeve.userData.interactionEnabled = true;
+    sleeve.userData.album = album;
+    const sleeveRoot = registerInteractive(sleeve, {
+      kicker: `ALBUM / ${String(index + 1).padStart(2, '0')}`,
+      title: album.title,
+      copy: '点击专辑可先查看封面，再将它放到白色唱片机上播放。',
+      meta: `${album.tracks.length} TRACK${album.tracks.length === 1 ? '' : 'S'} / SECOND SHELF`,
+    }, new THREE.Vector3(2.4, 1.6, 3.2));
+    sleeveRoot.userData.onActivate = () => startAlbumExperience(sleeve, album);
+    albumSleeves.push(sleeve);
+    cabinet.add(sleeveRoot);
+  });
+}
+
+function buildAlbumSleeve(album) {
   const group = new THREE.Group();
+  group.name = `album-sleeve-${album.id}`;
   const sleeveMat = material(0x111718, 0.9);
   group.add(mesh(new RoundedBoxGeometry(0.94, 0.94, 0.07, 4, 0.035), sleeveMat));
 
   const hitArea = mesh(
-    new THREE.BoxGeometry(2.5, 1.08, 0.16),
+    new THREE.BoxGeometry(0.98, 0.98, 0.16),
     new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
     [0, 0, 0.01],
   );
@@ -764,7 +754,7 @@ function buildAlbumSleeve() {
     coverMat.needsUpdate = true;
   };
   textureLoader.load(ALBUM_COVER_FALLBACK_URL, applyTexture);
-  textureLoader.load(ALBUM_COVER_URL, applyTexture, undefined, () => {});
+  textureLoader.load(album.coverUrl, applyTexture, undefined, () => {});
 
   group.add(mesh(new THREE.PlaneGeometry(0.88, 0.88), coverMat, [0, 0, 0.038]));
   return group;
@@ -1026,11 +1016,11 @@ function addLights() {
   scene.add(front);
 }
 
-function assignAlbumCover(image) {
+function assignAlbumCover(image, album = activeAlbum) {
   image.addEventListener('error', () => {
-    if (!image.src.endsWith(ALBUM_COVER_FALLBACK_URL)) image.src = ALBUM_COVER_FALLBACK_URL;
+    if (!image.src.includes('album-cover-placeholder.svg')) image.src = ALBUM_COVER_FALLBACK_URL;
   });
-  image.src = ALBUM_COVER_URL;
+  image.src = album.coverUrl;
 }
 
 function formatPlaybackTime(totalSeconds) {
@@ -1042,7 +1032,7 @@ function formatPlaybackTime(totalSeconds) {
 
 function getCurrentTrackDuration() {
   const track = albumTracks[selectedTrackIndex];
-  return track.audio && Number.isFinite(albumAudio.duration) ? albumAudio.duration : track.duration;
+  return track?.audio && Number.isFinite(albumAudio.duration) ? albumAudio.duration : 0;
 }
 
 function updateTrackCarousel() {
@@ -1065,6 +1055,7 @@ function updateTrackCarousel() {
 
 function updatePlaybackInterface() {
   const track = albumTracks[selectedTrackIndex];
+  if (!track) return;
   const duration = getCurrentTrackDuration();
   const currentTime = track.audio ? albumAudio.currentTime || 0 : simulatedPlaybackTime;
   currentTrackNumber.textContent = String(selectedTrackIndex + 1).padStart(2, '0');
@@ -1072,6 +1063,8 @@ function updatePlaybackInterface() {
   currentTimeLabel.textContent = formatPlaybackTime(currentTime);
   trackDurationLabel.textContent = formatPlaybackTime(duration);
   trackProgress.value = duration > 0 ? (currentTime / duration) * 100 : 0;
+  currentAlbumTitle.textContent = activeAlbum.title;
+  trackCarousel.setAttribute('aria-label', `${activeAlbum.title}，${albumTracks.length}首歌曲`);
   albumPlayer.classList.toggle('is-playing', playbackActive);
   togglePlaybackButton.setAttribute('aria-label', playbackActive ? '暂停' : '播放');
 
@@ -1080,6 +1073,7 @@ function updatePlaybackInterface() {
 
 function setPlayback(active) {
   const track = albumTracks[selectedTrackIndex];
+  if (!track) return;
   playbackActive = active;
   lastPlaybackFrame = performance.now();
   if (track.audio) {
@@ -1100,6 +1094,7 @@ function setPlayback(active) {
 }
 
 function selectTrack(index, autoplay = playbackActive) {
+  if (!albumTracks.length) return;
   selectedTrackIndex = THREE.MathUtils.euclideanModulo(index, albumTracks.length);
   const track = albumTracks[selectedTrackIndex];
   albumAudio.pause();
@@ -1113,35 +1108,37 @@ function selectTrack(index, autoplay = playbackActive) {
 }
 
 function renderTrackCards() {
-  let suppressCardClick = false;
   const fragment = document.createDocumentFragment();
+  trackCarousel.replaceChildren();
   albumTracks.forEach((track, index) => {
     const card = document.createElement('button');
     card.className = 'track-card';
     card.type = 'button';
     card.setAttribute('role', 'option');
-    card.setAttribute('aria-label', `${track.title}，${formatPlaybackTime(track.duration)}`);
+    card.setAttribute('aria-label', `${track.title}，${activeAlbum.title}`);
 
     const cover = document.createElement('img');
     cover.alt = '';
-    assignAlbumCover(cover);
+    assignAlbumCover(cover, activeAlbum);
 
     card.append(cover);
     card.addEventListener('click', () => {
-      if (!suppressCardClick) selectTrack(index);
+      if (!suppressTrackCardClick) selectTrack(index);
     });
     fragment.append(card);
   });
   trackCarousel.append(fragment);
+}
 
+function setupTrackCarouselGestures() {
   let swipeStart = null;
   const finishSwipe = (event) => {
     if (!swipeStart) return;
     const distance = event.clientX - swipeStart.x;
     if (Math.abs(distance) > 42) {
-      suppressCardClick = true;
+      suppressTrackCardClick = true;
       selectTrack(selectedTrackIndex + (distance < 0 ? 1 : -1));
-      window.setTimeout(() => { suppressCardClick = false; }, 0);
+      window.setTimeout(() => { suppressTrackCardClick = false; }, 0);
     }
     swipeStart = null;
     trackCarousel.classList.remove('is-dragging');
@@ -1164,8 +1161,8 @@ function renderTrackCards() {
 function setupAlbumPlayer() {
   let wheelAccumulator = 0;
   let lastWheelSwitch = Number.NEGATIVE_INFINITY;
-  document.querySelectorAll('.album-cover-image').forEach(assignAlbumCover);
   renderTrackCards();
+  setupTrackCarouselGestures();
   updatePlaybackInterface();
 
   togglePlaybackButton.addEventListener('click', () => setPlayback(!playbackActive));
@@ -1193,7 +1190,15 @@ function setupAlbumPlayer() {
   closeAlbumPlayerButton.addEventListener('click', closeAlbumExperience);
   albumAudio.addEventListener('loadedmetadata', updatePlaybackInterface);
   albumAudio.addEventListener('timeupdate', updatePlaybackInterface);
-  albumAudio.addEventListener('ended', () => selectTrack(selectedTrackIndex + 1, true));
+  albumAudio.addEventListener('ended', () => {
+    if (selectedTrackIndex < albumTracks.length - 1) {
+      selectTrack(selectedTrackIndex + 1, true);
+    } else {
+      albumAudio.pause();
+      playbackActive = false;
+      updatePlaybackInterface();
+    }
+  });
 }
 
 function getSelectedVideoElement() {
@@ -1391,7 +1396,7 @@ function openVideoExperience() {
   detailPanel.classList.remove('is-open');
   detailPanel.setAttribute('aria-hidden', 'true');
   objectLabel.hidden = true;
-  if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
+  setRootHovered(hoveredRoot, false);
   hoveredRoot = null;
   controls.enabled = false;
   videoPlayerOpen = true;
@@ -1410,27 +1415,48 @@ function closeVideoExperience() {
 }
 
 function beginAlbumMotion({ position, quaternion, scale, delay = 0, duration = 900 }, onComplete) {
-  if (!albumSleeve) return;
+  if (!activeAlbumSleeve) return;
   albumMotion = {
     start: performance.now() + delay,
     duration,
-    fromPosition: albumSleeve.position.clone(),
+    fromPosition: activeAlbumSleeve.position.clone(),
     toPosition: position,
-    fromQuaternion: albumSleeve.quaternion.clone(),
+    fromQuaternion: activeAlbumSleeve.quaternion.clone(),
     toQuaternion: quaternion,
-    fromScale: albumSleeve.scale.clone(),
+    fromScale: activeAlbumSleeve.scale.clone(),
     toScale: scale,
     onComplete,
   };
 }
 
-function startAlbumExperience() {
+function resetAlbumPlayback() {
+  albumAudio.pause();
+  albumAudio.removeAttribute('src');
+  albumAudio.load();
+  playbackActive = false;
+  simulatedPlaybackTime = 0;
+  selectedTrackIndex = 0;
+}
+
+function selectAlbum(album, sleeve) {
+  resetAlbumPlayback();
+  activeAlbum = album;
+  activeAlbumSleeve = sleeve;
+  albumTracks = album.tracks;
+  renderTrackCards();
+  updatePlaybackInterface();
+}
+
+function startAlbumExperience(sleeve, album) {
   if (albumPlayerOpen || albumMotion || videoPlayerOpen) return;
+  selectAlbum(album, sleeve);
   detailPanel.classList.remove('is-open');
   detailPanel.setAttribute('aria-hidden', 'true');
   objectLabel.hidden = true;
   controls.enabled = false;
-  albumSleeve.userData.interactionEnabled = false;
+  activeAlbumSleeve.position.copy(activeAlbumSleeve.userData.homePosition);
+  activeAlbumSleeve.scale.copy(activeAlbumSleeve.userData.homeScale);
+  activeAlbumSleeve.userData.interactionEnabled = false;
   hoveredRoot = null;
   const showcaseTarget = new THREE.Vector3(-4.5, 2.78, -2.3);
   moveCamera(new THREE.Vector3(-4.5, 2.98, 1.25), showcaseTarget, 850);
@@ -1462,12 +1488,12 @@ function closeAlbumExperience() {
   albumPlayer.classList.remove('is-open');
   albumPlayer.setAttribute('aria-hidden', 'true');
   beginAlbumMotion({
-    position: albumSleeve.userData.homePosition.clone(),
-    quaternion: albumSleeve.userData.homeQuaternion.clone(),
-    scale: albumSleeve.userData.homeScale.clone(),
+    position: activeAlbumSleeve.userData.homePosition.clone(),
+    quaternion: activeAlbumSleeve.userData.homeQuaternion.clone(),
+    scale: activeAlbumSleeve.userData.homeScale.clone(),
     duration: 850,
   }, () => {
-    albumSleeve.userData.interactionEnabled = true;
+    activeAlbumSleeve.userData.interactionEnabled = true;
     controls.enabled = true;
   });
   moveCamera(homeCamera, homeTarget, 1050);
@@ -1481,6 +1507,35 @@ buildBayWindow();
 addLights();
 setupAlbumPlayer();
 setupVideoPlayer();
+
+if (new URLSearchParams(window.location.search).has('album-test')) {
+  window.__ROOM_ALBUM_TEST__ = {
+    snapshot: () => ({
+      albumCount: albums.length,
+      activeAlbumId: activeAlbum.id,
+      activeAlbumTitle: activeAlbum.title,
+      selectedTrackIndex,
+      trackCount: albumTracks.length,
+      cardCount: trackCarousel.children.length,
+      playbackActive,
+      audioSource: albumAudio.getAttribute('src') ?? '',
+      sleeves: albumSleeves.map((sleeve) => ({
+        id: sleeve.userData.album.id,
+        x: sleeve.userData.homePosition.x,
+        y: sleeve.userData.homePosition.y,
+        clickableMeshCount: sleeve.children.filter(
+          (child) => child.isMesh && child.userData.interactiveRoot === sleeve,
+        ).length,
+      })),
+    }),
+    selectAlbum: (index) => selectAlbum(albums[index], albumSleeves[index]),
+    selectTrack: (index) => selectTrack(index, false),
+    simulateTrackEnded: () => {
+      playbackActive = true;
+      albumAudio.dispatchEvent(new Event('ended'));
+    },
+  };
+}
 
 function moveCamera(position, target, duration = 950) {
   cameraMotion = {
@@ -1529,6 +1584,16 @@ function getInteractive(event) {
   const hits = raycaster.intersectObjects(interactives, false);
   const hit = hits.find(({ object }) => object.userData.interactiveRoot?.userData.interactionEnabled !== false);
   return hit?.object.userData.interactiveRoot ?? null;
+}
+
+function setRootHovered(root, hovered) {
+  if (!root) return;
+  root.scale.copy(root.userData.baseScale);
+  if (hovered) root.scale.multiplyScalar(root.userData.album ? 1.08 : 1.035);
+  if (root.userData.album && root.userData.homePosition && !albumMotion) {
+    root.position.copy(root.userData.homePosition);
+    if (hovered) root.position.z += 0.22;
+  }
 }
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -1628,9 +1693,9 @@ renderer.domElement.addEventListener('pointermove', (event) => {
 
   const nextHovered = getInteractive(event);
   if (nextHovered !== hoveredRoot) {
-    if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
+    setRootHovered(hoveredRoot, false);
     hoveredRoot = nextHovered;
-    if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale).multiplyScalar(1.035);
+    setRootHovered(hoveredRoot, true);
   }
 
   renderer.domElement.style.cursor = hoveredRoot?.userData.draggable ? 'grab' : hoveredRoot ? 'pointer' : 'grab';
@@ -1661,7 +1726,7 @@ renderer.domElement.addEventListener('contextmenu', (event) => {
 
 renderer.domElement.addEventListener('pointerleave', () => {
   if (dragState) return;
-  if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
+  setRootHovered(hoveredRoot, false);
   hoveredRoot = null;
   objectLabel.hidden = true;
 });
@@ -1708,9 +1773,9 @@ function animate(now) {
   if (albumMotion && now >= albumMotion.start) {
     const progress = Math.min((now - albumMotion.start) / albumMotion.duration, 1);
     const eased = easeInOutCubic(progress);
-    albumSleeve.position.lerpVectors(albumMotion.fromPosition, albumMotion.toPosition, eased);
-    albumSleeve.quaternion.slerpQuaternions(albumMotion.fromQuaternion, albumMotion.toQuaternion, eased);
-    albumSleeve.scale.lerpVectors(albumMotion.fromScale, albumMotion.toScale, eased);
+    activeAlbumSleeve.position.lerpVectors(albumMotion.fromPosition, albumMotion.toPosition, eased);
+    activeAlbumSleeve.quaternion.slerpQuaternions(albumMotion.fromQuaternion, albumMotion.toQuaternion, eased);
+    activeAlbumSleeve.scale.lerpVectors(albumMotion.fromScale, albumMotion.toScale, eased);
     if (progress >= 1) {
       const onComplete = albumMotion.onComplete;
       albumMotion = null;
@@ -1722,8 +1787,9 @@ function animate(now) {
     const track = albumTracks[selectedTrackIndex];
     if (!track.audio) {
       simulatedPlaybackTime += Math.min((now - lastPlaybackFrame) / 1000, 0.1);
-      if (simulatedPlaybackTime >= track.duration) {
-        selectTrack(selectedTrackIndex + 1, true);
+      if (simulatedPlaybackTime >= (track.duration ?? 0)) {
+        if (selectedTrackIndex < albumTracks.length - 1) selectTrack(selectedTrackIndex + 1, true);
+        else playbackActive = false;
       }
     }
     lastPlaybackFrame = now;
