@@ -362,10 +362,24 @@ function makeScreenTexture() {
 
 function buildSpeaker() {
   const group = new THREE.Group();
-  group.add(box([0.72, 1.16, 0.58], mats.ivory, [0, 0.58, 0]));
+  group.add(mesh(new RoundedBoxGeometry(0.72, 1.16, 0.58, 4, 0.06), mats.black, [0, 0.58, 0]));
+
+  const glowingBaffle = new THREE.MeshStandardMaterial({
+    color: 0xf2eee4,
+    emissive: 0xffdcb0,
+    emissiveIntensity: 1.65,
+    roughness: 0.58,
+  });
+  group.add(mesh(new RoundedBoxGeometry(0.48, 0.78, 0.035, 4, 0.045), glowingBaffle, [0, 0.61, 0.31]));
+
   const coneMat = material(0x050505, 0.45, 0.25);
-  group.add(mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.05, 32), coneMat, [0, 0.46, 0.315], [Math.PI / 2, 0, 0]));
-  group.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 32), coneMat, [0, 0.85, 0.315], [Math.PI / 2, 0, 0]));
+  group.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 32), coneMat, [0, 0.43, 0.36], [Math.PI / 2, 0, 0]));
+  group.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 32), coneMat, [0, 0.82, 0.36], [Math.PI / 2, 0, 0]));
+
+  const ambientGlow = new THREE.PointLight(0xffdfb8, 2.4, 2.7, 2);
+  ambientGlow.position.set(0, 0.61, 0.58);
+  group.add(ambientGlow);
+
   return group;
 }
 
@@ -507,22 +521,60 @@ function buildCabinet() {
   player.position.set(0, 3.32, 0);
   cabinet.add(registerInteractive(player, {
     kicker: 'SHELF OBJECT / 01',
-    title: 'CD 唱片机',
-    copy: '位于三层柜顶部。后续可以扩展成可播放的歌单、专辑收藏或声音作品展示。',
+    title: '白色唱片机',
+    copy: '白色机身的唱片机位于柜子顶层，保留黑色转盘、银色唱臂和透明防尘盖。',
     meta: 'MUSIC ARCHIVE / TOP SHELF',
   }, new THREE.Vector3(2.8, 1.9, 3.8)));
 
-  cabinet.add(box([0.7, 0.72, 0.8], material(0x2d302e, 0.9), [-0.48, 2.02, 0.02]));
-  cabinet.add(box([0.64, 0.95, 0.72], material(0x111212, 0.75), [0.45, 2.12, 0.04]));
+  const mediaCollection = buildMediaCollection();
+  mediaCollection.position.set(0, 1.72, 0.04);
+  cabinet.add(registerInteractive(mediaCollection, {
+    kicker: 'SHELF OBJECT / 02',
+    title: '唱片与磁带收藏',
+    copy: '柜子第二层摆满竖放的彩色唱片封套与磁带盒，尺寸和倾斜角度略有差异。',
+    meta: 'VINYL + CASSETTE / SECOND SHELF',
+  }, new THREE.Vector3(2.7, 1.8, 3.6)));
+
   cabinet.add(box([0.55, 0.64, 0.72], mats.graphite, [-0.48, 0.52, 0.04]));
   cabinet.add(box([0.7, 0.83, 0.78], material(0x202320, 0.78), [0.38, 0.62, 0.02]));
 
   scene.add(cabinet);
 }
 
+function buildMediaCollection() {
+  const group = new THREE.Group();
+  const colors = [
+    0xb84f4b, 0x4d83a8, 0xd2a947, 0x5f8d68,
+    0x8c68a6, 0xd77855, 0x4fa6a0, 0xd7d0bd,
+    0x76574a, 0x718bb8, 0xa5b95e, 0xb75f85,
+    0xd08b3f, 0x557b70, 0x9d6655, 0x7d70a9,
+  ];
+  const widths = [0.11, 0.13, 0.1, 0.14, 0.12, 0.09, 0.15, 0.11, 0.13, 0.1, 0.12, 0.14, 0.09, 0.13, 0.11, 0.12];
+  let cursor = -1.0;
+
+  widths.forEach((itemWidth, index) => {
+    const height = 0.88 + (index % 5) * 0.055;
+    const depth = 0.62 + (index % 3) * 0.045;
+    const item = new THREE.Group();
+    const caseMat = material(colors[index], 0.76, 0.04);
+    item.add(mesh(new RoundedBoxGeometry(itemWidth, height, depth, 2, 0.018), caseMat, [0, height / 2, 0]));
+
+    const labelMat = index % 3 === 0 ? mats.blackSoft : mats.white;
+    item.add(box([itemWidth * 0.7, 0.075, 0.018], labelMat, [0, 0.24 + (index % 4) * 0.12, depth / 2 + 0.012]));
+
+    item.position.x = cursor + itemWidth / 2;
+    item.position.z = (index % 4) * 0.012;
+    item.rotation.z = index % 6 === 4 ? -0.035 : index % 7 === 3 ? 0.03 : 0;
+    group.add(item);
+    cursor += itemWidth + 0.008;
+  });
+
+  return group;
+}
+
 function buildRecordPlayer() {
   const group = new THREE.Group();
-  group.add(box([1.62, 0.18, 1.08], mats.blackSoft, [0, 0.1, 0]));
+  group.add(mesh(new RoundedBoxGeometry(1.62, 0.18, 1.08, 4, 0.055), mats.white, [0, 0.1, 0]));
   const platter = mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 40), mats.graphite, [-0.22, 0.22, 0], [0, 0, 0]);
   platter.name = 'spinning-disc';
   group.add(platter);
@@ -531,6 +583,71 @@ function buildRecordPlayer() {
   group.add(arm);
   group.add(box([1.58, 0.06, 1.02], new THREE.MeshPhysicalMaterial({ color: 0x737b77, transparent: true, opacity: 0.22, roughness: 0.2 }), [0, 0.78, -0.48], [-0.94, 0, 0]));
   return group;
+}
+
+function buildAcousticPanel() {
+  const group = new THREE.Group();
+  const frameMat = material(0x080909, 0.72, 0.08);
+  const fabricMat = material(0x141615, 0.98);
+
+  group.add(mesh(new RoundedBoxGeometry(0.22, 5.65, 2.45, 4, 0.08), frameMat, [0, 2.93, 0]));
+  group.add(mesh(new RoundedBoxGeometry(0.08, 5.39, 2.18, 3, 0.05), fabricMat, [0.14, 2.93, 0]));
+
+  const seamMat = material(0x252826, 0.96);
+  for (let index = -5; index <= 5; index += 1) {
+    group.add(box([0.018, 5.1, 0.012], seamMat, [0.187, 2.93, index * 0.19]));
+  }
+
+  return group;
+}
+
+function buildRouter() {
+  const group = new THREE.Group();
+  const shellMat = material(0xe7e8e4, 0.72);
+  const detailMat = material(0x2b2e2d, 0.48, 0.2);
+
+  group.add(mesh(new RoundedBoxGeometry(1.35, 0.18, 0.62, 4, 0.07), shellMat, [0, 0.13, 0]));
+  group.add(box([0.82, 0.025, 0.035], detailMat, [0, 0.225, 0.305]));
+
+  const antennaAngles = [0.25, 0.08, -0.08, -0.25];
+  antennaAngles.forEach((angle, index) => {
+    const x = -0.48 + index * 0.32;
+    const antenna = mesh(new THREE.CapsuleGeometry(0.035, 0.68, 6, 14), shellMat, [x, 0.61, -0.22]);
+    antenna.rotation.z = angle;
+    group.add(antenna);
+    group.add(mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 14), detailMat, [x, 0.25, -0.22]));
+  });
+
+  return group;
+}
+
+function buildReferenceObjects() {
+  const acousticPanels = new THREE.Group();
+  acousticPanels.position.x = -6.72;
+
+  const rearPanel = buildAcousticPanel();
+  rearPanel.position.z = -1.4;
+  acousticPanels.add(rearPanel);
+
+  const frontPanel = buildAcousticPanel();
+  frontPanel.position.z = 1.4;
+  acousticPanels.add(frontPanel);
+
+  scene.add(registerInteractive(acousticPanels, {
+    kicker: 'ROOM OBJECT / 06',
+    title: '墙面隔音板',
+    copy: '两块深色织物隔音板沿左墙排列，位置和朝向对应参考照片中的声学处理区域。',
+    meta: 'ACOUSTIC PANELS / LEFT WALL',
+  }, new THREE.Vector3(4.1, 2.0, 4.2)));
+
+  const router = buildRouter();
+  router.position.set(-5.62, 0.02, 0);
+  scene.add(registerInteractive(router, {
+    kicker: 'FLOOR OBJECT / 01',
+    title: '四天线路由器',
+    copy: '白色路由器放在两块隔音板之间的地面上，四根天线保持向上展开。',
+    meta: 'WI-FI ROUTER / LEFT FLOOR',
+  }, new THREE.Vector3(2.6, 1.7, 3.1)));
 }
 
 function buildDecor() {
@@ -573,6 +690,7 @@ function addLights() {
 buildRoom();
 buildDesk();
 buildCabinet();
+buildReferenceObjects();
 buildDecor();
 addLights();
 
