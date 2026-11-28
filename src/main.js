@@ -33,7 +33,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.28;
+renderer.toneMappingExposure = 0.78;
 sceneHost.appendChild(renderer.domElement);
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -50,10 +50,14 @@ controls.enablePan = false;
 
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
+const dragPlane = new THREE.Plane();
+const dragPoint = new THREE.Vector3();
 const interactives = [];
 let hoveredRoot = null;
 let pointerDown = null;
+let dragState = null;
 let cameraMotion = null;
+let curtainMotion = null;
 
 const palette = {
   black: 0x0b0c0c,
@@ -65,8 +69,8 @@ const palette = {
   green: 0xb9db63,
   greenDark: 0x71893c,
   amber: 0xf2b868,
-  lavender: 0x8d78b8,
-  lavenderDark: 0x55446f,
+  lavender: 0xb7a8d8,
+  lavenderDark: 0x7d6b9c,
   ivory: 0xe7dfd1,
 };
 
@@ -119,17 +123,21 @@ function buildRoom() {
 
   const floorTexture = makeCarpetTexture();
   const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x888a8c,
+    color: 0xb5b7b9,
     map: floorTexture,
+    bumpMap: floorTexture,
+    bumpScale: 0.055,
     roughness: 0.98,
-    metalness: 0.02,
+    metalness: 0,
+    emissive: 0x242628,
+    emissiveIntensity: 0.27,
   });
   const floor = box([14, 0.18, 10.5], floorMat, [0, -0.12, -0.1]);
   room.add(floor);
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x30342f, roughness: 0.93 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe0e0da, roughness: 0.96 });
   room.add(box([14, 8.5, 0.18], wallMat, [0, 4.15, -5.25]));
-  room.add(box([0.18, 8.5, 10.5], material(0x242724, 0.95), [-7.0, 4.15, -0.1]));
+  room.add(box([0.18, 8.5, 10.5], wallMat, [-7.0, 4.15, -0.1]));
 
   const baseboard = material(0x090a0a, 0.62, 0.15);
   room.add(box([14, 0.18, 0.12], baseboard, [0, 0.12, -5.08]));
@@ -140,27 +148,28 @@ function buildRoom() {
 
 function makeCarpetTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 128;
+  canvas.height = 128;
   const context = canvas.getContext('2d');
-  context.fillStyle = '#747679';
-  context.fillRect(0, 0, 256, 256);
+  context.fillStyle = '#828486';
+  context.fillRect(0, 0, 128, 128);
 
-  for (let x = 0; x < 256; x += 3) {
-    const shade = 92 + (x % 11) * 2;
-    context.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 4})`;
-    context.fillRect(x, 0, 1, 256);
-  }
-  for (let y = 1; y < 256; y += 7) {
-    context.fillStyle = 'rgba(225, 226, 228, 0.08)';
-    context.fillRect(0, y, 256, 1);
+  for (let x = 0; x < 128; x += 6) {
+    context.fillStyle = '#696c6e';
+    context.fillRect(x, 0, 2, 128);
+    context.fillStyle = '#777a7c';
+    context.fillRect(x + 2, 0, 2, 128);
+    context.fillStyle = '#999b9d';
+    context.fillRect(x + 4, 0, 1, 128);
+    context.fillStyle = '#898b8d';
+    context.fillRect(x + 5, 0, 1, 128);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(14, 11);
+  texture.repeat.set(7, 4);
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
   return texture;
 }
@@ -178,12 +187,28 @@ function buildDesk() {
   computer.position.set(-0.18, 2.32, -0.03);
   desk.add(computer);
 
+  const speakerSystem = new THREE.Group();
   const leftSpeaker = buildSpeaker();
   leftSpeaker.position.set(-2.08, 2.31, -0.14);
-  desk.add(leftSpeaker);
+  speakerSystem.add(leftSpeaker);
   const rightSpeaker = buildSpeaker();
   rightSpeaker.position.set(2.08, 2.31, -0.14);
-  desk.add(rightSpeaker);
+  speakerSystem.add(rightSpeaker);
+
+  let speakersEnabled = true;
+  speakerSystem.userData.onActivate = () => {
+    speakersEnabled = !speakersEnabled;
+    leftSpeaker.userData.setLightEnabled(speakersEnabled);
+    rightSpeaker.userData.setLightEnabled(speakersEnabled);
+    speakerSystem.userData.info.title = `音响白色面板 · ${speakersEnabled ? '已开启' : '已关闭'}`;
+    speakerSystem.userData.info.meta = `SPEAKER LIGHT / ${speakersEnabled ? 'ON' : 'OFF'}`;
+  };
+  desk.add(registerInteractive(speakerSystem, {
+    kicker: 'DESK LIGHT / 01',
+    title: '音响白色面板 · 已开启',
+    copy: '两只黑色音响的白色面板同步发出柔和暖白光。',
+    meta: 'SPEAKER LIGHT / ON',
+  }, new THREE.Vector3(3.4, 2.0, 4.2)));
 
   const diffuser = buildDiffuser();
   diffuser.position.set(-1.28, 2.32, 0.2);
@@ -380,6 +405,13 @@ function buildSpeaker() {
   ambientGlow.position.set(0, 0.61, 0.58);
   group.add(ambientGlow);
 
+  group.userData.setLightEnabled = (enabled) => {
+    glowingBaffle.color.setHex(enabled ? 0xf2eee4 : 0xb7b3aa);
+    glowingBaffle.emissive.setHex(enabled ? 0xffdcb0 : 0x000000);
+    glowingBaffle.emissiveIntensity = enabled ? 1.65 : 0;
+    ambientGlow.intensity = enabled ? 2.4 : 0;
+  };
+
   return group;
 }
 
@@ -396,6 +428,22 @@ function buildDiffuser() {
   group.add(mesh(new THREE.CylinderGeometry(0.2, 0.23, 0.48, 28), amberGlass, [0, 0.24, 0]));
   group.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 28), mats.blackSoft, [0, 0.52, 0]));
   group.add(mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.035, 28), mats.ivory, [0, 0.58, 0]));
+
+  const diffuserGlow = new THREE.PointLight(0xff8b3d, 1.8, 2.2, 2);
+  diffuserGlow.position.set(0, 0.3, 0.32);
+  group.add(diffuserGlow);
+
+  let enabled = true;
+  group.userData.onActivate = () => {
+    enabled = !enabled;
+    amberGlass.color.setHex(enabled ? 0xd77834 : 0x5d3328);
+    amberGlass.emissive.setHex(enabled ? 0x8b2d10 : 0x000000);
+    amberGlass.emissiveIntensity = enabled ? 0.7 : 0;
+    diffuserGlow.intensity = enabled ? 1.8 : 0;
+    group.userData.info.title = `桌面香薰 · ${enabled ? '已开启' : '已关闭'}`;
+    group.userData.info.meta = `AROMA DIFFUSER / ${enabled ? 'ON' : 'OFF'}`;
+  };
+
   return group;
 }
 
@@ -404,7 +452,7 @@ function buildAmbientLamp() {
   const glowMat = new THREE.MeshStandardMaterial({
     color: 0xffcf67,
     emissive: 0xff9f26,
-    emissiveIntensity: 2.6,
+    emissiveIntensity: 3.4,
     roughness: 0.25,
   });
   const glassMat = new THREE.MeshPhysicalMaterial({
@@ -418,9 +466,45 @@ function buildAmbientLamp() {
   group.add(mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.25, 28), glassMat, [0, 0.77, 0]));
   group.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.12, 22), glowMat, [0, 0.77, 0]));
   group.add(mesh(new THREE.ConeGeometry(0.16, 0.19, 28), mats.silver, [0, 1.49, 0]));
-  const glow = new THREE.PointLight(0xffad3f, 2.8, 3.4, 2);
+  const glow = new THREE.PointLight(0xffad3f, 8.5, 5.4, 2);
   glow.position.set(0, 0.8, 0.3);
   group.add(glow);
+
+  const applyMode = (mode) => {
+    if (mode === 'white') {
+      glowMat.color.setHex(0xfffdf4);
+      glowMat.emissive.setHex(0xffffff);
+      glowMat.emissiveIntensity = 3.5;
+      glassMat.color.setHex(0xf4f7ff);
+      glow.color.setHex(0xf7fbff);
+      glow.intensity = 8;
+    } else if (mode === 'warm') {
+      glowMat.color.setHex(0xffcf67);
+      glowMat.emissive.setHex(0xff9f26);
+      glowMat.emissiveIntensity = 3.4;
+      glassMat.color.setHex(0xffd98a);
+      glow.color.setHex(0xffad3f);
+      glow.intensity = 8.5;
+    } else {
+      glowMat.color.setHex(0x716b60);
+      glowMat.emissive.setHex(0x000000);
+      glowMat.emissiveIntensity = 0;
+      glassMat.color.setHex(0x77746d);
+      glow.intensity = 0;
+    }
+  };
+
+  const modes = ['white', 'warm', 'off'];
+  const modeNames = { white: '白光', warm: '暖光', off: '已关闭' };
+  let nextModeIndex = 0;
+  group.userData.onActivate = () => {
+    const mode = modes[nextModeIndex];
+    nextModeIndex = (nextModeIndex + 1) % modes.length;
+    applyMode(mode);
+    group.userData.info.title = `长条氛围灯 · ${modeNames[mode]}`;
+    group.userData.info.meta = `AMBIENT LIGHT / ${mode.toUpperCase()}`;
+  };
+
   return group;
 }
 
@@ -457,6 +541,7 @@ function buildPiano() {
 
 function buildChair() {
   const group = new THREE.Group();
+  group.userData.draggable = true;
   const whiteFrame = material(0xe8e7e2, 0.6, 0.08);
   const casterMat = material(0x5c5b63, 0.62, 0.2);
 
@@ -472,7 +557,7 @@ function buildChair() {
     group.add(wheel);
   }
 
-  const seat = mesh(new RoundedBoxGeometry(1.38, 0.24, 1.38, 5, 0.14), mats.lavender, [0, 1.48, -0.14]);
+  const seat = mesh(new RoundedBoxGeometry(1.38, 0.24, 1.38, 5, 0.14), whiteFrame, [0, 1.48, -0.14]);
   group.add(seat);
   group.add(mesh(new RoundedBoxGeometry(1.48, 0.1, 1.46, 4, 0.08), whiteFrame, [0, 1.29, -0.12]));
 
@@ -650,31 +735,141 @@ function buildReferenceObjects() {
   }, new THREE.Vector3(2.6, 1.7, 3.1)));
 }
 
-function buildDecor() {
-  const posterMat = new THREE.MeshStandardMaterial({ color: 0xdedcd4, roughness: 0.8 });
-  const poster = box([2.0, 1.5, 0.05], posterMat, [2.6, 5.75, -5.1]);
-  scene.add(poster);
-  scene.add(box([1.15, 0.025, 0.04], mats.blackSoft, [2.6, 5.92, -5.06], [0, 0, 0.25]));
-  scene.add(box([0.72, 0.025, 0.04], mats.green, [2.62, 5.55, -5.06], [0, 0, -0.42]));
+function buildBayWindow() {
+  const centerX = 1.25;
+  const openingWidth = 8.15;
+  const curtainWidth = 7.45;
+  const curtainHeight = 5.35;
+  const sillTop = 1.82;
+  const openingTop = 7.4;
 
-  const sidePoster = box([1.25, 1.75, 0.05], material(0x101211, 0.7), [-1.0, 5.55, -5.1]);
-  scene.add(sidePoster);
-  scene.add(box([0.62, 0.025, 0.04], mats.white, [-1.0, 5.58, -5.06], [0, 0, Math.PI / 2]));
-  scene.add(box([0.4, 0.025, 0.04], mats.green, [-0.78, 5.33, -5.06], [0, 0, -0.6]));
+  const recessMat = material(0x080a09, 0.98);
+  scene.add(box([openingWidth, openingTop - sillTop, 0.1], recessMat, [centerX, (openingTop + sillTop) / 2, -5.1]));
+
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: 0x101a1c,
+    roughness: 0.28,
+    metalness: 0.16,
+    transparent: true,
+    opacity: 0.78,
+  });
+  scene.add(box([openingWidth - 0.6, openingTop - sillTop - 0.42, 0.035], glassMat, [centerX, (openingTop + sillTop) / 2, -5.0]));
+
+  const windowFrameMat = material(0x171b1a, 0.55, 0.25);
+  scene.add(box([0.1, openingTop - sillTop - 0.45, 0.08], windowFrameMat, [centerX, (openingTop + sillTop) / 2, -4.96]));
+  scene.add(box([openingWidth - 0.62, 0.1, 0.08], windowFrameMat, [centerX, sillTop + 2.15, -4.96]));
+
+  const casingMat = material(0xe1e0d9, 0.94);
+  scene.add(box([0.34, openingTop - sillTop + 0.3, 0.66], casingMat, [centerX - openingWidth / 2 + 0.17, (openingTop + sillTop) / 2, -4.83]));
+  scene.add(box([0.34, openingTop - sillTop + 0.3, 0.66], casingMat, [centerX + openingWidth / 2 - 0.17, (openingTop + sillTop) / 2, -4.83]));
+  scene.add(box([openingWidth, 0.32, 0.66], casingMat, [centerX, openingTop, -4.83]));
+
+  const sillMat = material(0xd7d7d1, 0.9);
+  scene.add(box([openingWidth, 0.24, 0.86], sillMat, [centerX, sillTop - 0.12, -4.75]));
+
+  const curtainMat = new THREE.MeshBasicMaterial({
+    color: 0x090b0a,
+    side: THREE.DoubleSide,
+  });
+
+  const createCurtainPanel = (panelWidth) => {
+    const geometry = new THREE.PlaneGeometry(panelWidth, curtainHeight, 36, 24);
+    const positions = geometry.attributes.position;
+    for (let index = 0; index < positions.count; index += 1) {
+      const x = positions.getX(index);
+      const y = positions.getY(index);
+      const verticalRatio = (y + curtainHeight / 2) / curtainHeight;
+      const foldPhase = ((x / panelWidth) + 0.5) * Math.PI * 9;
+      const foldDepth = 0.08 + (1 - verticalRatio) * 0.045;
+      positions.setZ(index, 0.09 + Math.sin(foldPhase) * foldDepth + Math.sin(foldPhase * 0.5) * 0.025);
+    }
+    geometry.computeVertexNormals();
+    return mesh(geometry, curtainMat);
+  };
+
+  const curtainY = sillTop + 0.03 + curtainHeight / 2;
+  const panelWidth = curtainWidth / 2;
+  const curtainGroup = new THREE.Group();
+  curtainGroup.position.set(0, curtainY, -4.84);
+
+  const leftCurtain = createCurtainPanel(panelWidth);
+  const rightCurtain = createCurtainPanel(panelWidth);
+  const closedLeftX = centerX - panelWidth / 2;
+  const closedRightX = centerX + panelWidth / 2;
+  const openLeftX = centerX - curtainWidth / 2 + panelWidth * 0.15;
+  const openRightX = centerX + curtainWidth / 2 - panelWidth * 0.15;
+  leftCurtain.position.x = closedLeftX;
+  rightCurtain.position.x = closedRightX;
+  curtainGroup.add(leftCurtain, rightCurtain);
+
+  const curtainHitArea = mesh(
+    new THREE.PlaneGeometry(curtainWidth, curtainHeight),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
+    [centerX, 0, 0.06],
+  );
+  curtainHitArea.castShadow = false;
+  curtainHitArea.receiveShadow = false;
+  curtainGroup.add(curtainHitArea);
+
+  let opened = false;
+  curtainGroup.userData.onActivate = () => {
+    opened = !opened;
+    curtainMotion = {
+      start: performance.now(),
+      duration: 900,
+      leftCurtain,
+      rightCurtain,
+      fromLeftX: leftCurtain.position.x,
+      fromRightX: rightCurtain.position.x,
+      toLeftX: opened ? openLeftX : closedLeftX,
+      toRightX: opened ? openRightX : closedRightX,
+      fromScale: leftCurtain.scale.x,
+      toScale: opened ? 0.3 : 1,
+    };
+    curtainGroup.userData.info.title = `深色窗帘 · ${opened ? '已拉开' : '已关闭'}`;
+    curtainGroup.userData.info.meta = `BAY WINDOW CURTAIN / ${opened ? 'OPEN' : 'CLOSED'}`;
+  };
+
+  scene.add(registerInteractive(curtainGroup, {
+    kicker: 'WINDOW OBJECT / 01',
+    title: '深色窗帘 · 已关闭',
+    copy: '点击窗帘可将左右两片拉开或合拢，拉开后可看到飘窗的深色玻璃。',
+    meta: 'BAY WINDOW CURTAIN / CLOSED',
+  }, new THREE.Vector3(4.2, 2.8, 5.2)));
+
+  const trackMat = material(0x090a09, 0.52, 0.3);
+  scene.add(box([curtainWidth + 0.24, 0.11, 0.16], trackMat, [centerX, curtainY + curtainHeight / 2 + 0.07, -4.88]));
+}
+
+function addAcousticWallLight() {
+  const fixture = new THREE.Group();
+  fixture.position.set(-6.35, 8.08, 0);
+  fixture.add(mesh(new THREE.CylinderGeometry(0.32, 0.25, 0.24, 32), mats.blackSoft));
+
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0d5,
+    emissive: 0xffd39a,
+    emissiveIntensity: 2.2,
+    roughness: 0.3,
+  });
+  fixture.add(mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.025, 32), lensMat, [0, -0.13, 0]));
+  scene.add(fixture);
+
+  const wallWash = new THREE.SpotLight(0xffe3bd, 115, 12, Math.PI / 6, 0.52, 1.55);
+  wallWash.position.set(-6.28, 7.9, 0);
+  wallWash.target.position.set(-6.82, 3.25, 0);
+  wallWash.castShadow = true;
+  wallWash.shadow.mapSize.set(2048, 2048);
+  wallWash.shadow.bias = -0.0002;
+  scene.add(wallWash, wallWash.target);
 }
 
 function addLights() {
-  scene.add(new THREE.HemisphereLight(0xe8eee8, 0x171814, 2.35));
+  scene.add(new THREE.HemisphereLight(0xe8eee8, 0x11120f, 0.48));
 
-  const key = new THREE.SpotLight(0xffe0b0, 120, 22, Math.PI / 5, 0.45, 1.5);
-  key.position.set(4.4, 8.5, 5.5);
-  key.target.position.set(0.8, 2.0, -3.0);
-  key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
-  key.shadow.bias = -0.0002;
-  scene.add(key, key.target);
+  addAcousticWallLight();
 
-  const fill = new THREE.PointLight(0xb9db63, 24, 11, 2);
+  const fill = new THREE.PointLight(0xb9db63, 3.2, 9, 2);
   fill.position.set(-4.4, 4.8, -1.7);
   scene.add(fill);
 
@@ -682,7 +877,7 @@ function addLights() {
   screenGlow.position.set(1.05, 3.35, -2.7);
   scene.add(screenGlow);
 
-  const front = new THREE.DirectionalLight(0xdde6df, 1.7);
+  const front = new THREE.DirectionalLight(0xdde6df, 0.2);
   front.position.set(6, 5, 8);
   scene.add(front);
 }
@@ -691,7 +886,7 @@ buildRoom();
 buildDesk();
 buildCabinet();
 buildReferenceObjects();
-buildDecor();
+buildBayWindow();
 addLights();
 
 function moveCamera(position, target, duration = 950) {
@@ -742,19 +937,100 @@ function getInteractive(event) {
 }
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
-  pointerDown = { x: event.clientX, y: event.clientY };
+  const root = getInteractive(event);
+  pointerDown = { x: event.clientX, y: event.clientY, root, button: event.button };
+  if (!root?.userData.draggable) return;
+  if (event.button !== 0 && event.button !== 2) return;
+
+  if (event.button === 2) {
+    dragState = {
+      mode: 'rotate',
+      root,
+      startX: event.clientX,
+      startRotationY: root.rotation.y,
+    };
+  } else {
+    dragPlane.setFromNormalAndCoplanarPoint(
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, root.position.y, 0),
+    );
+    if (!raycaster.ray.intersectPlane(dragPlane, dragPoint)) return;
+    dragState = {
+      mode: 'move',
+      root,
+      offsetX: root.position.x - dragPoint.x,
+      offsetZ: root.position.z - dragPoint.z,
+    };
+  }
+  cameraMotion = null;
+  controls.enabled = false;
+  root.scale.copy(root.userData.baseScale).multiplyScalar(1.035);
+  renderer.domElement.style.cursor = dragState.mode === 'rotate' ? 'ew-resize' : 'grabbing';
+  renderer.domElement.setPointerCapture(event.pointerId);
 });
 
 renderer.domElement.addEventListener('pointerup', (event) => {
   if (!pointerDown) return;
   const movement = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y);
+  const pointerButton = pointerDown.button;
+  const draggedRoot = dragState?.root ?? null;
+  if (draggedRoot) {
+    draggedRoot.scale.copy(draggedRoot.userData.baseScale);
+    dragState = null;
+    hoveredRoot = null;
+    controls.enabled = true;
+    objectLabel.hidden = true;
+    renderer.domElement.style.cursor = 'grab';
+    if (renderer.domElement.hasPointerCapture(event.pointerId)) {
+      renderer.domElement.releasePointerCapture(event.pointerId);
+    }
+  }
   pointerDown = null;
-  if (movement > 7) return;
-  const root = getInteractive(event);
-  if (root) openDetail(root);
+  if (pointerButton !== 0 || movement > 7) return;
+  const root = draggedRoot ?? getInteractive(event);
+  if (!root) return;
+  if (root.userData.onActivate) {
+    root.userData.onActivate();
+    objectLabel.textContent = root.userData.info.title;
+    return;
+  }
+  openDetail(root);
+});
+
+renderer.domElement.addEventListener('pointercancel', () => {
+  if (dragState) dragState.root.scale.copy(dragState.root.userData.baseScale);
+  dragState = null;
+  pointerDown = null;
+  hoveredRoot = null;
+  controls.enabled = true;
+  objectLabel.hidden = true;
+  renderer.domElement.style.cursor = 'grab';
 });
 
 renderer.domElement.addEventListener('pointermove', (event) => {
+  if (dragState) {
+    if (dragState.mode === 'rotate') {
+      const rotationDelta = (event.clientX - dragState.startX) * 0.0125;
+      dragState.root.rotation.y = THREE.MathUtils.euclideanModulo(
+        dragState.startRotationY + rotationDelta,
+        Math.PI * 2,
+      );
+    } else {
+      updatePointer(event);
+      raycaster.setFromCamera(pointer, camera);
+      if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+        dragState.root.position.x = THREE.MathUtils.clamp(dragPoint.x + dragState.offsetX, -5.55, 5.55);
+        dragState.root.position.z = THREE.MathUtils.clamp(dragPoint.z + dragState.offsetZ, -3.95, 4.15);
+      }
+    }
+    objectLabel.textContent = `白紫工学椅 · ${dragState.mode === 'rotate' ? '旋转中' : '拖动中'}`;
+    objectLabel.hidden = false;
+    objectLabel.style.left = `${event.clientX}px`;
+    objectLabel.style.top = `${event.clientY}px`;
+    renderer.domElement.style.cursor = dragState.mode === 'rotate' ? 'ew-resize' : 'grabbing';
+    return;
+  }
+
   const nextHovered = getInteractive(event);
   if (nextHovered !== hoveredRoot) {
     if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
@@ -762,7 +1038,7 @@ renderer.domElement.addEventListener('pointermove', (event) => {
     if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale).multiplyScalar(1.035);
   }
 
-  renderer.domElement.style.cursor = hoveredRoot ? 'pointer' : 'grab';
+  renderer.domElement.style.cursor = hoveredRoot?.userData.draggable ? 'grab' : hoveredRoot ? 'pointer' : 'grab';
   if (hoveredRoot) {
     objectLabel.textContent = hoveredRoot.userData.info.title;
     objectLabel.hidden = false;
@@ -773,7 +1049,23 @@ renderer.domElement.addEventListener('pointermove', (event) => {
   }
 });
 
+renderer.domElement.addEventListener('wheel', (event) => {
+  const root = getInteractive(event);
+  if (!root?.userData.draggable) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  const rotationDelta = THREE.MathUtils.clamp(event.deltaY, -80, 80) * 0.003;
+  root.rotation.y = THREE.MathUtils.euclideanModulo(root.rotation.y + rotationDelta, Math.PI * 2);
+  objectLabel.textContent = '白紫工学椅';
+}, { passive: false, capture: true });
+
+renderer.domElement.addEventListener('contextmenu', (event) => {
+  const root = getInteractive(event);
+  if (root?.userData.draggable) event.preventDefault();
+});
+
 renderer.domElement.addEventListener('pointerleave', () => {
+  if (dragState) return;
   if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
   hoveredRoot = null;
   objectLabel.hidden = true;
@@ -805,6 +1097,17 @@ function animate(now) {
     camera.position.lerpVectors(cameraMotion.fromPosition, cameraMotion.toPosition, eased);
     controls.target.lerpVectors(cameraMotion.fromTarget, cameraMotion.toTarget, eased);
     if (progress >= 1) cameraMotion = null;
+  }
+
+  if (curtainMotion) {
+    const progress = Math.min((now - curtainMotion.start) / curtainMotion.duration, 1);
+    const eased = easeInOutCubic(progress);
+    curtainMotion.leftCurtain.position.x = THREE.MathUtils.lerp(curtainMotion.fromLeftX, curtainMotion.toLeftX, eased);
+    curtainMotion.rightCurtain.position.x = THREE.MathUtils.lerp(curtainMotion.fromRightX, curtainMotion.toRightX, eased);
+    const scaleX = THREE.MathUtils.lerp(curtainMotion.fromScale, curtainMotion.toScale, eased);
+    curtainMotion.leftCurtain.scale.x = scaleX;
+    curtainMotion.rightCurtain.scale.x = scaleX;
+    if (progress >= 1) curtainMotion = null;
   }
 
   controls.update();
