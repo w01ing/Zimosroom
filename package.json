@@ -1,0 +1,19 @@
+{
+  "name": "noir-room",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build --outDir build",
+    "preview": "vite preview --host 0.0.0.0",
+    "check:visual": "node scripts/visual-check.mjs"
+  },
+  "dependencies": {
+    "three": "^0.181.2"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.1",
+    "vite": "^7.2.4"
+  }
+}

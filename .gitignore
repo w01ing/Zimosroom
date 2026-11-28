@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+artifacts/
+build/
+build-*/
+build-test/
+dist/
+*.log

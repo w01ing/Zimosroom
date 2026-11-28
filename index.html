@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#080909" />
+    <meta name="description" content="A minimal interactive 3D room." />
+    <link rel="icon" href="/favicon.svg" />
+    <title>NOIR ROOM</title>
+  </head>
+  <body>
+    <main id="app">
+      <div id="scene" aria-label="可旋转的三维房间"></div>
+
+      <header class="brand" aria-label="NOIR ROOM">
+        <span class="brand__index">01</span>
+        <div>
+          <p>PERSONAL SPACE</p>
+          <h1>NOIR ROOM</h1>
+        </div>
+      </header>
+
+      <div class="toolbar">
+        <button id="reset-view" class="icon-button" type="button" aria-label="恢复房间视角" title="恢复房间视角">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+
+      <div id="object-label" class="object-label" hidden></div>
+
+      <aside id="detail-panel" class="detail-panel" aria-live="polite" aria-hidden="true">
+        <button id="close-detail" class="close-button" type="button" aria-label="关闭详情" title="关闭详情">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+        <p id="detail-kicker" class="detail-panel__kicker"></p>
+        <h2 id="detail-title"></h2>
+        <p id="detail-copy" class="detail-panel__copy"></p>
+        <div class="detail-panel__line"></div>
+        <span id="detail-meta" class="detail-panel__meta"></span>
+      </aside>
+
+      <div id="loading" class="loading" role="status">
+        <span></span>
+        <p>BUILDING ROOM</p>
+      </div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
