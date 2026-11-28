@@ -48,6 +48,11 @@ async function inspect(name, viewport) {
       track: document.querySelector('#current-track-number').textContent,
       title: document.querySelector('#current-track-title').textContent,
       cardCount: document.querySelectorAll('.track-card').length,
+      currentTime: document.querySelector('#current-time').textContent,
+      duration: document.querySelector('#track-duration').textContent,
+      audioResource: performance.getEntriesByType('resource')
+        .map((entry) => entry.name)
+        .find((name) => name.includes('/assets/audio/')) ?? null,
       playing: player.classList.contains('is-playing'),
       progress: Number(document.querySelector('#track-progress').value),
       transparentOverlay: playerStyle.backgroundColor === 'rgba(0, 0, 0, 0)',

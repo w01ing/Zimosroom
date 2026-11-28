@@ -22,6 +22,18 @@ const togglePlaybackButton = document.querySelector('#toggle-playback');
 const previousTrackButton = document.querySelector('#previous-track');
 const nextTrackButton = document.querySelector('#next-track');
 const trackCarousel = document.querySelector('#track-carousel');
+const videoPlayer = document.querySelector('#video-player');
+const closeVideoPlayerButton = document.querySelector('#close-video-player');
+const currentVideoNumber = document.querySelector('#current-video-number');
+const currentVideoTitle = document.querySelector('#current-video-title');
+const currentVideoTimeLabel = document.querySelector('#current-video-time');
+const videoDurationLabel = document.querySelector('#video-duration');
+const videoProgress = document.querySelector('#video-progress');
+const toggleVideoPlaybackButton = document.querySelector('#toggle-video-playback');
+const toggleVideoSoundButton = document.querySelector('#toggle-video-sound');
+const previousVideoButton = document.querySelector('#previous-video');
+const nextVideoButton = document.querySelector('#next-video');
+const videoCarousel = document.querySelector('#video-carousel');
 
 const ALBUM_COVER_URL = `/assets/album-cover.jpg?v=${Date.now()}`;
 const ALBUM_COVER_FALLBACK_URL = '/assets/album-cover-placeholder.svg';
@@ -40,12 +52,47 @@ const albumTrackTitles = [
   '无以言表的日子里',
   '忘记你，忘记谁（outro）',
 ];
+const albumAudioFiles = {
+  1: '/assets/audio/01.mp3',
+  2: '/assets/audio/02.mp3',
+  3: '/assets/audio/03.mp3',
+  4: '/assets/audio/04.mp3',
+  5: '/assets/audio/05.mp3',
+  6: '/assets/audio/06.mp3',
+  7: '/assets/audio/07.mp3',
+  8: '/assets/audio/08.mp3',
+  9: '/assets/audio/09.mp3',
+  10: '/assets/audio/10.mp3',
+  11: '/assets/audio/11.mp3',
+  12: '/assets/audio/12.mp3',
+  13: '/assets/audio/13.mp3',
+};
+const albumAudioDurations = {
+  1: 75.454558,
+  2: 186,
+  3: 187.487506,
+  4: 156.937506,
+  5: 65.5,
+  6: 172.687506,
+  7: 202.5,
+  8: 154.562494,
+  9: 150,
+  10: 188,
+  11: 79.090907,
+  12: 231.855941,
+  13: 70.874989,
+};
 const albumTracks = albumTrackTitles.map((title, index) => ({
   title,
-  duration: 208 + ((index * 17) % 83),
-  audio: null,
+  duration: albumAudioDurations[index + 1] ?? 208 + ((index * 17) % 83),
+  audio: albumAudioFiles[index + 1] ?? null,
 }));
 const albumAudio = new Audio();
+albumAudio.preload = 'metadata';
+const roomVideos = [
+  { title: '视频 01', source: '/assets/videos/01.mp4' },
+  { title: '视频 02', source: '/assets/videos/02.mp4' },
+];
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d0f0e);
@@ -100,6 +147,12 @@ let selectedTrackIndex = 0;
 let playbackActive = false;
 let simulatedPlaybackTime = 0;
 let lastPlaybackFrame = 0;
+let videoPlayerOpen = false;
+let selectedVideoIndex = 0;
+let videoPlaybackActive = false;
+let videoMuted = false;
+let videoAudioContext = null;
+let videoAudioGain = null;
 
 const palette = {
   black: 0x0b0c0c,
@@ -294,17 +347,20 @@ function buildComputer() {
     emissiveIntensity: 0.34,
     roughness: 0.32,
   });
-  group.add(box([1.96, 1.14, 0.025], screenMat, [0, 1.15, 0.074]));
+  const screen = box([1.96, 1.14, 0.025], screenMat, [0, 1.15, 0.074]);
+  registerInteractive(screen, {
+    kicker: 'VIDEO ARCHIVE / 02',
+    title: '打开视频',
+    copy: '点击电脑屏幕查看房间中的视频收藏。',
+    meta: '2 VIDEOS / DESKTOP SCREEN',
+  }, new THREE.Vector3(3.5, 2.2, 4.6));
+  screen.userData.onActivate = openVideoExperience;
+  group.add(screen);
   group.add(box([1.95, 0.09, 0.74], mats.blackSoft, [0, 0.13, 0.24], [-0.08, 0, 0]));
   group.add(box([0.58, 0.018, 0.32], mats.graphite, [0, 0.19, 0.35], [-0.08, 0, 0]));
   group.add(mesh(new THREE.CircleGeometry(0.025, 16), mats.graphite, [0, 1.75, 0.074]));
 
-  return registerInteractive(group, {
-    kicker: 'DESK OBJECT / 01',
-    title: '工作电脑',
-    copy: '参考照片中的音乐工作电脑，屏幕显示 Logic Pro 的多轨编曲与混音工程。',
-    meta: 'MUSIC WORKSTATION / LOGIC PRO',
-  }, new THREE.Vector3(3.5, 2.2, 4.6));
+  return group;
 }
 
 function makeScreenTexture() {
@@ -1045,8 +1101,10 @@ function setPlayback(active) {
 
 function selectTrack(index, autoplay = playbackActive) {
   selectedTrackIndex = THREE.MathUtils.euclideanModulo(index, albumTracks.length);
+  const track = albumTracks[selectedTrackIndex];
   albumAudio.pause();
-  albumAudio.removeAttribute('src');
+  if (track.audio) albumAudio.src = track.audio;
+  else albumAudio.removeAttribute('src');
   albumAudio.load();
   simulatedPlaybackTime = 0;
   playbackActive = false;
@@ -1133,7 +1191,222 @@ function setupAlbumPlayer() {
     lastWheelSwitch = now;
   }, { passive: false });
   closeAlbumPlayerButton.addEventListener('click', closeAlbumExperience);
+  albumAudio.addEventListener('loadedmetadata', updatePlaybackInterface);
+  albumAudio.addEventListener('timeupdate', updatePlaybackInterface);
   albumAudio.addEventListener('ended', () => selectTrack(selectedTrackIndex + 1, true));
+}
+
+function getSelectedVideoElement() {
+  return roomVideos[selectedVideoIndex]?.element ?? null;
+}
+
+function updateVideoCarousel() {
+  videoCarousel.querySelectorAll('.video-card').forEach((card, index) => {
+    let offset = index - selectedVideoIndex;
+    if (offset > roomVideos.length / 2) offset -= roomVideos.length;
+    if (offset < -roomVideos.length / 2) offset += roomVideos.length;
+    const absoluteOffset = Math.abs(offset);
+    const selected = offset === 0;
+    card.style.setProperty('--offset', offset);
+    card.style.setProperty('--abs-offset', absoluteOffset);
+    card.style.zIndex = String(20 - absoluteOffset);
+    card.classList.toggle('is-selected', selected);
+    card.setAttribute('aria-selected', String(selected));
+    card.tabIndex = absoluteOffset <= 1 ? 0 : -1;
+  });
+}
+
+function updateVideoInterface() {
+  const item = roomVideos[selectedVideoIndex];
+  const video = getSelectedVideoElement();
+  currentVideoNumber.textContent = String(selectedVideoIndex + 1).padStart(2, '0');
+  currentVideoTitle.textContent = item.title;
+  videoPlayer.classList.toggle('is-playing', videoPlaybackActive);
+  videoPlayer.classList.toggle('is-muted', videoMuted);
+  toggleVideoPlaybackButton.setAttribute('aria-label', videoPlaybackActive ? '暂停' : '播放');
+  toggleVideoSoundButton.setAttribute('aria-label', videoMuted ? '开启声音' : '关闭声音');
+  updateVideoProgress();
+  updateVideoCarousel();
+}
+
+function updateVideoProgress() {
+  const video = getSelectedVideoElement();
+  const duration = Number.isFinite(video?.duration) ? video.duration : 0;
+  const currentTime = video?.currentTime || 0;
+  currentVideoTimeLabel.textContent = formatPlaybackTime(currentTime);
+  videoDurationLabel.textContent = formatPlaybackTime(duration);
+  videoProgress.value = duration > 0 ? (currentTime / duration) * 100 : 0;
+}
+
+async function ensureVideoAudioOutput(video) {
+  if (!videoAudioContext) {
+    videoAudioContext = new AudioContext();
+    videoAudioGain = videoAudioContext.createGain();
+    videoAudioGain.gain.value = videoMuted ? 0 : 1;
+    videoAudioGain.connect(videoAudioContext.destination);
+  }
+  if (!video._roomAudioSource) {
+    video._roomAudioSource = videoAudioContext.createMediaElementSource(video);
+    video._roomAudioSource.connect(videoAudioGain);
+  }
+  if (videoAudioContext.state !== 'running') await videoAudioContext.resume();
+}
+
+async function setVideoPlayback(active) {
+  const video = getSelectedVideoElement();
+  if (!video) return;
+  video.muted = videoMuted;
+  video.volume = 1;
+  videoPlaybackActive = active;
+  if (active) {
+    try {
+      await ensureVideoAudioOutput(video);
+      await video.play();
+    } catch {
+      videoPlaybackActive = false;
+      updateVideoInterface();
+    }
+  } else {
+    video.pause();
+  }
+  updateVideoInterface();
+}
+
+function setVideoMuted(muted) {
+  videoMuted = muted;
+  if (videoAudioGain) videoAudioGain.gain.value = muted ? 0 : 1;
+  roomVideos.forEach(({ element }) => {
+    if (!element) return;
+    element.muted = muted;
+    element.volume = 1;
+  });
+  updateVideoInterface();
+}
+
+function selectVideo(index, autoplay = videoPlaybackActive) {
+  getSelectedVideoElement()?.pause();
+  selectedVideoIndex = THREE.MathUtils.euclideanModulo(index, roomVideos.length);
+  videoPlaybackActive = false;
+  updateVideoInterface();
+  if (autoplay) setVideoPlayback(true);
+}
+
+function renderVideoCards() {
+  let suppressCardClick = false;
+  const fragment = document.createDocumentFragment();
+  roomVideos.forEach((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'video-card';
+    card.setAttribute('role', 'option');
+    card.setAttribute('aria-label', item.title);
+
+    const video = document.createElement('video');
+    video.src = item.source;
+    video.preload = 'auto';
+    video.playsInline = true;
+    video.muted = false;
+    video.defaultMuted = false;
+    video.volume = 1;
+    video.setAttribute('playsinline', '');
+    video.addEventListener('loadedmetadata', updateVideoInterface);
+    video.addEventListener('timeupdate', () => {
+      if (index === selectedVideoIndex) updateVideoProgress();
+    });
+    video.addEventListener('ended', () => {
+      if (index === selectedVideoIndex) selectVideo(selectedVideoIndex + 1, true);
+    });
+    item.element = video;
+
+    const label = document.createElement('span');
+    label.className = 'video-card__label';
+    label.textContent = String(index + 1).padStart(2, '0');
+    card.append(video, label);
+    card.addEventListener('click', () => {
+      if (!suppressCardClick) selectVideo(index);
+    });
+    fragment.append(card);
+  });
+  videoCarousel.append(fragment);
+
+  let swipeStart = null;
+  const finishSwipe = (event) => {
+    if (!swipeStart) return;
+    const distance = event.clientX - swipeStart.x;
+    if (Math.abs(distance) > 42) {
+      suppressCardClick = true;
+      selectVideo(selectedVideoIndex + (distance < 0 ? 1 : -1));
+      window.setTimeout(() => { suppressCardClick = false; }, 0);
+    }
+    swipeStart = null;
+    videoCarousel.classList.remove('is-dragging');
+    if (videoCarousel.hasPointerCapture(event.pointerId)) videoCarousel.releasePointerCapture(event.pointerId);
+  };
+  videoCarousel.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    swipeStart = { x: event.clientX };
+    videoCarousel.classList.add('is-dragging');
+    videoCarousel.setPointerCapture(event.pointerId);
+  });
+  window.addEventListener('pointerup', finishSwipe);
+  window.addEventListener('pointercancel', finishSwipe);
+  videoCarousel.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft') selectVideo(selectedVideoIndex - 1);
+    if (event.key === 'ArrowRight') selectVideo(selectedVideoIndex + 1);
+  });
+}
+
+function setupVideoPlayer() {
+  let wheelAccumulator = 0;
+  let lastWheelSwitch = Number.NEGATIVE_INFINITY;
+  renderVideoCards();
+  updateVideoInterface();
+
+  toggleVideoPlaybackButton.addEventListener('click', () => setVideoPlayback(!videoPlaybackActive));
+  toggleVideoSoundButton.addEventListener('click', () => setVideoMuted(!videoMuted));
+  previousVideoButton.addEventListener('click', () => selectVideo(selectedVideoIndex - 1));
+  nextVideoButton.addEventListener('click', () => selectVideo(selectedVideoIndex + 1));
+  videoProgress.addEventListener('input', () => {
+    const video = getSelectedVideoElement();
+    if (!video || !Number.isFinite(video.duration)) return;
+    video.currentTime = (Number(videoProgress.value) / 100) * video.duration;
+    updateVideoInterface();
+  });
+  videoPlayer.addEventListener('wheel', (event) => {
+    if (!videoPlayerOpen || event.target.closest('.video-playback')) return;
+    event.preventDefault();
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    const now = performance.now();
+    if (now - lastWheelSwitch < 320) return;
+    wheelAccumulator += delta;
+    if (Math.abs(wheelAccumulator) < 30) return;
+    selectVideo(selectedVideoIndex + (wheelAccumulator > 0 ? 1 : -1));
+    wheelAccumulator = 0;
+    lastWheelSwitch = now;
+  }, { passive: false });
+  closeVideoPlayerButton.addEventListener('click', closeVideoExperience);
+}
+
+function openVideoExperience() {
+  if (videoPlayerOpen || albumPlayerOpen || albumMotion) return;
+  detailPanel.classList.remove('is-open');
+  detailPanel.setAttribute('aria-hidden', 'true');
+  objectLabel.hidden = true;
+  if (hoveredRoot) hoveredRoot.scale.copy(hoveredRoot.userData.baseScale);
+  hoveredRoot = null;
+  controls.enabled = false;
+  videoPlayerOpen = true;
+  videoPlayer.classList.add('is-open');
+  videoPlayer.setAttribute('aria-hidden', 'false');
+  updateVideoInterface();
+}
+
+function closeVideoExperience() {
+  if (!videoPlayerOpen) return;
+  videoPlayerOpen = false;
+  setVideoPlayback(false);
+  videoPlayer.classList.remove('is-open');
+  videoPlayer.setAttribute('aria-hidden', 'true');
+  controls.enabled = true;
 }
 
 function beginAlbumMotion({ position, quaternion, scale, delay = 0, duration = 900 }, onComplete) {
@@ -1152,7 +1425,7 @@ function beginAlbumMotion({ position, quaternion, scale, delay = 0, duration = 9
 }
 
 function startAlbumExperience() {
-  if (albumPlayerOpen || albumMotion) return;
+  if (albumPlayerOpen || albumMotion || videoPlayerOpen) return;
   detailPanel.classList.remove('is-open');
   detailPanel.setAttribute('aria-hidden', 'true');
   objectLabel.hidden = true;
@@ -1207,6 +1480,7 @@ buildReferenceObjects();
 buildBayWindow();
 addLights();
 setupAlbumPlayer();
+setupVideoPlayer();
 
 function moveCamera(position, target, duration = 950) {
   cameraMotion = {
@@ -1249,6 +1523,7 @@ function updatePointer(event) {
 }
 
 function getInteractive(event) {
+  if (albumPlayerOpen || videoPlayerOpen) return null;
   updatePointer(event);
   raycaster.setFromCamera(pointer, camera);
   const hits = raycaster.intersectObjects(interactives, false);
@@ -1455,8 +1730,10 @@ function animate(now) {
     updatePlaybackInterface();
   }
 
-  controls.update();
-  renderer.render(scene, camera);
+  if (!videoPlayerOpen) {
+    controls.update();
+    renderer.render(scene, camera);
+  }
 }
 
 requestAnimationFrame(animate);

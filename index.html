@@ -73,6 +73,44 @@
         </div>
       </section>
 
+      <section id="video-player" class="video-player" aria-label="视频播放器" aria-hidden="true">
+        <div class="video-player__inner">
+          <button id="close-video-player" class="close-button video-player__close" type="button" aria-label="关闭视频播放器" title="关闭视频播放器">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+
+          <div class="video-browser">
+            <div id="video-carousel" class="video-carousel" role="listbox" aria-label="2个视频" tabindex="0"></div>
+
+            <div class="video-playback">
+              <div class="card-playback__title">
+                <span id="current-video-number">01</span>
+                <div>
+                  <strong id="current-video-title">视频 01</strong>
+                  <small>ROOM VIDEO ARCHIVE</small>
+                </div>
+                <button id="toggle-video-sound" class="video-sound-button" type="button" aria-label="关闭声音" title="开启或关闭声音">
+                  <svg class="sound-on-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/></svg>
+                  <svg class="sound-off-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM16 9l5 5M21 9l-5 5"/></svg>
+                </button>
+                <button id="toggle-video-playback" class="card-play-button" type="button" aria-label="播放" title="播放或暂停">
+                  <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg>
+                  <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+                </button>
+              </div>
+              <div class="card-playback__progress">
+                <span id="current-video-time">0:00</span>
+                <input id="video-progress" type="range" min="0" max="100" value="0" step="0.1" aria-label="视频播放进度" />
+                <span id="video-duration">0:00</span>
+              </div>
+            </div>
+
+            <button id="previous-video" type="button" hidden aria-label="上一个视频"></button>
+            <button id="next-video" type="button" hidden aria-label="下一个视频"></button>
+          </div>
+        </div>
+      </section>
+
       <div id="loading" class="loading" role="status">
         <span></span>
         <p>BUILDING ROOM</p>
