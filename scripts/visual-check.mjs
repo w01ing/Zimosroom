@@ -18,7 +18,7 @@ async function inspect(name, viewport, checkInteraction = false) {
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.goto(previewUrl, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.loading.is-hidden');
+  await page.waitForSelector('.loading.is-hidden', { state: 'attached' });
   await page.waitForTimeout(800);
 
   const canvasStats = await page.locator('canvas').evaluate((canvas) => {
