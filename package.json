@@ -10,6 +10,8 @@
     "check:albums": "node scripts/validate-albums.mjs",
     "check:album-layout": "node scripts/album-layout-check.mjs",
     "check:album-browser": "node scripts/album-browser-check.mjs",
+    "check:piano": "node scripts/piano-browser-check.mjs",
+    "check:speakers": "node scripts/speaker-browser-check.mjs",
     "check:visual": "node scripts/visual-check.mjs"
   },
   "dependencies": {

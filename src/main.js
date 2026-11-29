@@ -119,6 +119,7 @@ let videoPlaybackActive = false;
 let videoMuted = false;
 let videoAudioContext = null;
 let videoAudioGain = null;
+let pianoAudioContext = null;
 
 const palette = {
   black: 0x0b0c0c,
@@ -251,27 +252,30 @@ function buildDesk() {
   const speakerSystem = new THREE.Group();
   const leftSpeaker = buildSpeaker();
   leftSpeaker.position.set(-2.08, 2.31, -0.14);
-  speakerSystem.add(leftSpeaker);
   const rightSpeaker = buildSpeaker();
   rightSpeaker.position.set(2.08, 2.31, -0.14);
-  speakerSystem.add(rightSpeaker);
 
-  let speakersEnabled = false;
-  leftSpeaker.userData.setLightEnabled(false);
-  rightSpeaker.userData.setLightEnabled(false);
-  speakerSystem.userData.onActivate = () => {
-    speakersEnabled = !speakersEnabled;
-    leftSpeaker.userData.setLightEnabled(speakersEnabled);
-    rightSpeaker.userData.setLightEnabled(speakersEnabled);
-    speakerSystem.userData.info.title = `音响白色面板 · ${speakersEnabled ? '已开启' : '已关闭'}`;
-    speakerSystem.userData.info.meta = `SPEAKER LIGHT / ${speakersEnabled ? 'ON' : 'OFF'}`;
-  };
-  desk.add(registerInteractive(speakerSystem, {
-    kicker: 'DESK LIGHT / 01',
-    title: '音响白色面板 · 已关闭',
-    copy: '两只黑色音响的白色面板同步发出柔和暖白光。',
-    meta: 'SPEAKER LIGHT / OFF',
-  }, new THREE.Vector3(3.4, 2.0, 4.2)));
+  [
+    { speaker: leftSpeaker, side: '左侧', number: '01' },
+    { speaker: rightSpeaker, side: '右侧', number: '02' },
+  ].forEach(({ speaker, side, number }) => {
+    let enabled = false;
+    speaker.userData.setLightEnabled(enabled);
+    registerInteractive(speaker, {
+      kicker: `DESK LIGHT / ${number}`,
+      title: `${side}音响暖光 · 已关闭`,
+      copy: `${side}黑色音响的白色面板可以独立发出柔和暖光。`,
+      meta: `SPEAKER ${number} / WARM LIGHT / OFF`,
+    }, new THREE.Vector3(3.4, 2.0, 4.2));
+    speaker.userData.onActivate = () => {
+      enabled = !enabled;
+      speaker.userData.setLightEnabled(enabled);
+      speaker.userData.info.title = `${side}音响暖光 · ${enabled ? '已开启' : '已关闭'}`;
+      speaker.userData.info.meta = `SPEAKER ${number} / WARM LIGHT / ${enabled ? 'ON' : 'OFF'}`;
+    };
+    speakerSystem.add(speaker);
+  });
+  desk.add(speakerSystem);
 
   const diffuser = buildDiffuser();
   diffuser.position.set(-1.28, 2.32, 0.2);
@@ -457,7 +461,7 @@ function buildSpeaker() {
 
   const glowingBaffle = new THREE.MeshStandardMaterial({
     color: 0xf2eee4,
-    emissive: 0xffdcb0,
+    emissive: 0xffc184,
     emissiveIntensity: 1.65,
     roughness: 0.58,
   });
@@ -467,15 +471,15 @@ function buildSpeaker() {
   group.add(mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 32), coneMat, [0, 0.43, 0.36], [Math.PI / 2, 0, 0]));
   group.add(mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 32), coneMat, [0, 0.82, 0.36], [Math.PI / 2, 0, 0]));
 
-  const ambientGlow = new THREE.PointLight(0xffdfb8, 2.4, 2.7, 2);
+  const ambientGlow = new THREE.PointLight(0xffb970, 2.6, 2.9, 2);
   ambientGlow.position.set(0, 0.61, 0.58);
   group.add(ambientGlow);
 
   group.userData.setLightEnabled = (enabled) => {
     glowingBaffle.color.setHex(enabled ? 0xf2eee4 : 0xb7b3aa);
-    glowingBaffle.emissive.setHex(enabled ? 0xffdcb0 : 0x000000);
+    glowingBaffle.emissive.setHex(enabled ? 0xffc184 : 0x000000);
     glowingBaffle.emissiveIntensity = enabled ? 1.65 : 0;
-    ambientGlow.intensity = enabled ? 2.4 : 0;
+    ambientGlow.intensity = enabled ? 2.6 : 0;
   };
 
   return group;
@@ -580,17 +584,96 @@ function buildAmbientLamp() {
   return group;
 }
 
+function playPianoNote(frequency, keyRoot) {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  if (!pianoAudioContext) pianoAudioContext = new AudioContextClass();
+
+  clearTimeout(keyRoot.userData.releaseTimer);
+  keyRoot.position.y = -0.035;
+  keyRoot.userData.keyMaterial.color.setHex(0xcfe878);
+  keyRoot.userData.keyMaterial.emissive.setHex(0x53651f);
+  keyRoot.userData.keyMaterial.emissiveIntensity = 0.5;
+  keyRoot.userData.releaseTimer = window.setTimeout(() => {
+    keyRoot.position.y = 0;
+    keyRoot.userData.keyMaterial.color.setHex(keyRoot.userData.idleColor);
+    keyRoot.userData.keyMaterial.emissive.setHex(0x000000);
+    keyRoot.userData.keyMaterial.emissiveIntensity = 0;
+  }, 140);
+
+  const playTone = () => {
+    const now = pianoAudioContext.currentTime;
+    const filter = pianoAudioContext.createBiquadFilter();
+    const envelope = pianoAudioContext.createGain();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(3200, now);
+    filter.frequency.exponentialRampToValueAtTime(950, now + 1.1);
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.055, now + 0.3);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+    envelope.connect(filter);
+    filter.connect(pianoAudioContext.destination);
+
+    [
+      { ratio: 1, type: 'triangle', level: 0.8 },
+      { ratio: 2, type: 'sine', level: 0.16 },
+    ].forEach(({ ratio, type, level }) => {
+      const oscillator = pianoAudioContext.createOscillator();
+      const partialGain = pianoAudioContext.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency * ratio, now);
+      partialGain.gain.setValueAtTime(level, now);
+      oscillator.connect(partialGain);
+      partialGain.connect(envelope);
+      oscillator.start(now);
+      oscillator.stop(now + 1.2);
+    });
+  };
+
+  if (pianoAudioContext.state === 'suspended') pianoAudioContext.resume().then(playTone);
+  else playTone();
+}
+
 function buildPiano() {
   const group = new THREE.Group();
   group.add(box([4.85, 0.25, 1.02], mats.blackSoft, [0, 1.81, 0]));
   group.add(box([4.62, 0.12, 0.16], mats.graphite, [0, 2.01, -0.38]));
 
   const whiteKeyMat = material(0xeeeae2, 0.7);
+  const playableNotes = new Map([
+    [28, { name: 'Do', pitch: 'C4', frequency: 261.63 }],
+    [29, { name: 'Re', pitch: 'D4', frequency: 293.66 }],
+    [30, { name: 'Mi', pitch: 'E4', frequency: 329.63 }],
+  ]);
+  const playableKeys = [];
   const keyCount = 34;
   const keySpacing = 4.24 / keyCount;
   for (let index = 0; index < keyCount; index += 1) {
     const x = -2.06 + index * keySpacing;
-    group.add(box([keySpacing - 0.008, 0.07, 0.6], whiteKeyMat, [x, 1.97, 0.14]));
+    const note = playableNotes.get(index);
+    if (note) {
+      const keyRoot = new THREE.Group();
+      keyRoot.position.x = x;
+      const idleColor = 0xf5f1e8;
+      const keyMaterial = material(idleColor, 0.62);
+      keyRoot.add(box([keySpacing - 0.008, 0.07, 0.6], keyMaterial, [0, 1.97, 0.14]));
+      const hitArea = mesh(
+        new THREE.BoxGeometry(keySpacing - 0.004, 0.14, 0.58),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }),
+        [0, 2.045, 0.14],
+      );
+      hitArea.castShadow = false;
+      hitArea.receiveShadow = false;
+      keyRoot.add(hitArea);
+      keyRoot.userData.keyMaterial = keyMaterial;
+      keyRoot.userData.idleColor = idleColor;
+      keyRoot.userData.note = note;
+      keyRoot.userData.disableHoverScale = true;
+      playableKeys.push(keyRoot);
+    } else {
+      group.add(box([keySpacing - 0.008, 0.07, 0.6], whiteKeyMat, [x, 1.97, 0.14]));
+    }
     if (![2, 6].includes(index % 7) && index < keyCount - 1) {
       group.add(box([0.065, 0.1, 0.37], mats.black, [x + keySpacing / 2, 2.035, -0.01]));
     }
@@ -603,12 +686,26 @@ function buildPiano() {
   });
   group.add(box([3.9, 0.1, 0.12], mats.graphite, [0, 0.33, 0]));
 
-  return registerInteractive(group, {
+  const pianoRoot = registerInteractive(group, {
     kicker: 'ROOM OBJECT / 04',
     title: '低位电子琴',
-    copy: '参考图里桌前确实摆着一台较低的电子琴，这里还原了完整黑白键和金属琴架。',
-    meta: 'DIGITAL PIANO / 34 KEYS',
+    copy: '低位电子琴保留完整黑白键和金属琴架，右侧三个白键可以弹奏。',
+    meta: 'DIGITAL PIANO / DO · RE · MI',
   }, new THREE.Vector3(4.0, 2.5, 5.2));
+
+  playableKeys.forEach((keyRoot) => {
+    const { name, pitch, frequency } = keyRoot.userData.note;
+    registerInteractive(keyRoot, {
+      kicker: 'PLAYABLE KEY',
+      title: `${name} · ${pitch}`,
+      copy: `点击琴键播放 ${name}。`,
+      meta: `${pitch} / ${frequency.toFixed(2)} HZ`,
+    }, new THREE.Vector3(3.4, 1.9, 4.2));
+    keyRoot.userData.onActivate = () => playPianoNote(frequency, keyRoot);
+    pianoRoot.add(keyRoot);
+  });
+
+  return pianoRoot;
 }
 
 function buildChair() {
@@ -1589,7 +1686,9 @@ function getInteractive(event) {
 function setRootHovered(root, hovered) {
   if (!root) return;
   root.scale.copy(root.userData.baseScale);
-  if (hovered) root.scale.multiplyScalar(root.userData.album ? 1.08 : 1.035);
+  if (hovered && !root.userData.disableHoverScale) {
+    root.scale.multiplyScalar(root.userData.album ? 1.08 : 1.035);
+  }
   if (root.userData.album && root.userData.homePosition && !albumMotion) {
     root.position.copy(root.userData.homePosition);
     if (hovered) root.position.z += 0.22;
